@@ -3,6 +3,7 @@ import db from '@/lib/db';
 import { eventManager } from '@/lib/eventManager';
 import { recomputePickSkins, settleGame } from '@/lib/scoring';
 import { getCurrentUser, isAdmin } from '@/lib/auth';
+import { refreshInjuries } from '@/lib/injuries';
 
 export async function GET(request: NextRequest) {
   try {
@@ -13,6 +14,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: 'Game ID required' }, { status: 400 });
     }
 
+    await refreshInjuries(Number(gameId));
     const players = db.prepare(`
       SELECT * FROM hockey_players 
       WHERE game_id = ? 
@@ -58,7 +60,7 @@ export async function PUT(request: NextRequest) {
     }
 
     const body = await request.json();
-    const { id, goals, goals_scored, gwg } = body;
+    const { id, goals, goals_scored, gwg, admin_override } = body;
 
     // Get old goals count for comparison
     const oldPlayer: any = db.prepare('SELECT * FROM hockey_players WHERE id = ?').get(id);
@@ -68,13 +70,16 @@ export async function PUT(request: NextRequest) {
     const oldGoals = oldPlayer.goals || 0;
     const oldGoalsScored = oldPlayer.goals_scored || 0;
 
+    if (gwg !== undefined && !isAdmin(user.userId)) {
+      return NextResponse.json({ error: 'Only admins can mark the GWG scorer' }, { status: 403 });
+    }
+    if (admin_override !== undefined && !isAdmin(user.userId)) {
+      return NextResponse.json({ error: 'Only admins can override pick eligibility' }, { status: 403 });
+    }
+
     const gameForAuth: any = db.prepare('SELECT status FROM games WHERE id = ?').get(oldPlayer.game_id);
     if (gameForAuth?.status !== 'in_progress' && !isAdmin(user.userId)) {
       return NextResponse.json({ error: 'Scoring is only open while the game is in progress' }, { status: 403 });
-    }
-
-    if (gwg !== undefined && !isAdmin(user.userId)) {
-      return NextResponse.json({ error: 'Only admins can mark the GWG scorer' }, { status: 403 });
     }
 
     if (goals !== undefined) {
@@ -87,6 +92,9 @@ export async function PUT(request: NextRequest) {
       // One GWG scorer per game — setting it clears every other flag
       db.prepare('UPDATE hockey_players SET gwg = CASE WHEN id = ? THEN ? ELSE 0 END WHERE game_id = ?')
         .run(id, gwg ? 1 : 0, oldPlayer.game_id);
+    }
+    if (admin_override !== undefined) {
+      db.prepare('UPDATE hockey_players SET admin_override = ? WHERE id = ?').run(admin_override ? 1 : 0, id);
     }
     const player: any = db.prepare('SELECT * FROM hockey_players WHERE id = ?').get(id);
 

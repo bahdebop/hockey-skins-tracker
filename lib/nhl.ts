@@ -221,6 +221,10 @@ export async function fetchWildRoster(): Promise<RosterPlayer[]> {
 
 export async function populateRosterForGame(gameId: number): Promise<number> {
   const roster = await fetchWildRoster();
+  // Players joining after 'upcoming' (call-ups mid-draft) are flagged as
+  // late additions — admin decides whether they're pickable.
+  const game: any = db.prepare('SELECT status FROM games WHERE id = ?').get(gameId);
+  const late = game?.status === 'upcoming' ? 0 : 1;
   let added = 0;
 
   for (const p of roster) {
@@ -230,9 +234,9 @@ export async function populateRosterForGame(gameId: number): Promise<number> {
     if (existing) continue;
 
     db.prepare(`
-      INSERT INTO hockey_players (game_id, nhl_player_id, name, position, jersey_number)
-      VALUES (?, ?, ?, ?, ?)
-    `).run(gameId, p.nhl_player_id, p.name, p.position, p.jersey_number);
+      INSERT INTO hockey_players (game_id, nhl_player_id, name, position, jersey_number, late_addition)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(gameId, p.nhl_player_id, p.name, p.position, p.jersey_number, late);
     added++;
   }
 

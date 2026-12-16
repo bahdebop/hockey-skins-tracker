@@ -123,6 +123,13 @@ export async function POST(request: NextRequest) {
       if (taken) {
         return NextResponse.json({ error: 'This player has already been picked' }, { status: 400 });
       }
+      if ((hp.injury_status || hp.late_addition) && !hp.admin_override) {
+        const why = hp.injury_status ? ` (${hp.injury_status})` : ' (late roster addition)';
+        return NextResponse.json(
+          { error: `${hp.name} is flagged${why} — an admin must allow the pick first` },
+          { status: 403 }
+        );
+      }
       return null;
     };
 
@@ -233,6 +240,12 @@ export async function PUT(request: NextRequest) {
       ).get(pick.game_id, hockey_player_id, id);
       if (taken) {
         return NextResponse.json({ error: 'That player has already been picked' }, { status: 400 });
+      }
+      if ((hp.injury_status || hp.late_addition) && !hp.admin_override) {
+        return NextResponse.json(
+          { error: `${hp.name} is flagged — set "Allow pick" on their card first` },
+          { status: 403 }
+        );
       }
     } else {
       return NextResponse.json({ error: 'hockey_player_id or is_win_pick required' }, { status: 400 });

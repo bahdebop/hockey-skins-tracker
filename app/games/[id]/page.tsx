@@ -415,6 +415,25 @@ export default function GamePage() {
     }
   };
 
+  const toggleOverride = async (hockeyPlayerId: number, current: number) => {
+    try {
+      const res = await fetch('/api/hockey-players', {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id: hockeyPlayerId, admin_override: current ? 0 : 1 }),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        alert(err.error || 'Failed to update pick eligibility');
+        return;
+      }
+      fetchGameData();
+    } catch (error) {
+      console.error('Error updating pick eligibility:', error);
+      alert('Failed to update pick eligibility');
+    }
+  };
+
   if (loading) {
     return (
       <div className="min-h-screen bg-gradient-to-br from-gray-900 via-gray-800 to-gray-900 flex items-center justify-center">
@@ -748,13 +767,15 @@ export default function GamePage() {
 
                 {hockeyPlayers.map((hp) => {
                   const taken = pickedHockeyPlayerIds.has(hp.id);
+                  const flagged = !!(hp.injury_status || hp.late_addition);
+                  const blocked = flagged && !hp.admin_override;
                   return (
                     <div
                       key={hp.id}
-                      onClick={canPick && !taken && !picking ? () => makePick(hp.id, false) : undefined}
+                      onClick={canPick && !taken && !blocked && !picking ? () => makePick(hp.id, false) : undefined}
                       className={`p-4 rounded-lg transition-colors ${
-                        taken
-                          ? 'bg-gray-900/30 opacity-50 cursor-not-allowed'
+                        taken || blocked
+                          ? `bg-gray-900/30 opacity-${taken ? '50' : '60'} cursor-not-allowed`
                           : `bg-gray-900/50 ${canPick ? 'hover:bg-gray-900/70 cursor-pointer ring-1 ring-transparent hover:ring-green-500/50' : ''}`
                       }`}
                     >
@@ -767,6 +788,17 @@ export default function GamePage() {
                             )}
                             {!!hp.gwg && (
                               <span className="ml-2 text-xs bg-yellow-500/20 text-yellow-400 border border-yellow-500/40 rounded px-1.5 py-0.5">GWG +1</span>
+                            )}
+                            {hp.injury_status && (
+                              <span className="ml-2 text-xs bg-red-500/20 text-red-400 border border-red-500/40 rounded px-1.5 py-0.5">
+                                {hp.injury_status === 'Injured Reserve' ? 'IR' : hp.injury_status === 'Day-To-Day' ? 'DTD' : hp.injury_status.toUpperCase()}
+                              </span>
+                            )}
+                            {!!hp.late_addition && !hp.injury_status && (
+                              <span className="ml-2 text-xs bg-amber-500/20 text-amber-400 border border-amber-500/40 rounded px-1.5 py-0.5">NEW</span>
+                            )}
+                            {!!hp.admin_override && (
+                              <span className="ml-2 text-xs bg-green-500/20 text-green-400 border border-green-500/40 rounded px-1.5 py-0.5">OK'D</span>
                             )}
                             {user?.is_admin && (game.status === 'in_progress' || game.status === 'final') && (
                               <button
@@ -781,9 +813,28 @@ export default function GamePage() {
                                 GWG
                               </button>
                             )}
+                            {user?.is_admin && game.status !== 'final' && (flagged || !!hp.admin_override) && (
+                              <button
+                                onClick={(e) => { e.stopPropagation(); toggleOverride(hp.id, hp.admin_override || 0); }}
+                                title={hp.admin_override ? 'Block picking this player again' : 'Allow this player to be picked'}
+                                className={`ml-2 text-xs border rounded px-1.5 py-0.5 transition-colors ${
+                                  hp.admin_override
+                                    ? 'border-green-500/40 text-green-400 hover:bg-green-500/10'
+                                    : 'border-gray-600 text-gray-400 hover:text-green-400 hover:border-green-500/40'
+                                }`}
+                              >
+                                {hp.admin_override ? 'REVOKE' : 'ALLOW PICK'}
+                              </button>
+                            )}
                           </div>
                           <div className={`text-sm font-medium ${getPositionColor(hp.position)}`}>
                             {hp.position === 'F' ? 'Forward' : hp.position === 'D' ? 'Defense' : 'Goalie'}
+                            {hp.injury_note && (
+                              <span className="text-red-400/80 font-normal"> — {hp.injury_note}</span>
+                            )}
+                            {!!hp.late_addition && !hp.injury_status && (
+                              <span className="text-amber-400/80 font-normal"> — late roster addition</span>
+                            )}
                           </div>
                         </div>
                         <div className="text-right">

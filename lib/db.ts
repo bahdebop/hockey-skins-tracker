@@ -243,6 +243,17 @@ function initializeDatabase() {
     if (!hpCols.has('gwg')) {
       sqlite.exec('ALTER TABLE hockey_players ADD COLUMN gwg INTEGER DEFAULT 0');
     }
+    const hpMigrations: [string, string][] = [
+      ['injury_status', 'TEXT'],
+      ['injury_note', 'TEXT'],
+      ['late_addition', 'INTEGER DEFAULT 0'],
+      ['admin_override', 'INTEGER DEFAULT 0'],
+    ];
+    for (const [col, def] of hpMigrations) {
+      if (!hpCols.has(col)) {
+        sqlite.exec(`ALTER TABLE hockey_players ADD COLUMN ${col} ${def}`);
+      }
+    }
 
     sqlite.exec(`
       CREATE TABLE IF NOT EXISTS push_subscriptions (

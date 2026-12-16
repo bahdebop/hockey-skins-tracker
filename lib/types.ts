@@ -41,6 +41,10 @@ export interface HockeyPlayer {
   goals: number;          // skaters: goals scored. goalies: goals allowed
   goals_scored: number;   // goalies only: goals they scored themselves
   gwg?: number;           // 1 = scored the game-winning goal (+1 skin)
+  injury_status?: string | null;  // "Out" | "Day-To-Day" | "Injured Reserve" — from ESPN feed
+  injury_note?: string | null;    // e.g. "Lower Body — est. return 2027-01-05"
+  late_addition?: number; // 1 = added to roster after the draft opened — needs admin OK to pick
+  admin_override?: number;// 1 = admin allowed picking despite a flag
   created_at: string;
 }
 
